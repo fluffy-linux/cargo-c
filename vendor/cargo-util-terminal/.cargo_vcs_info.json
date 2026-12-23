@@ -1,0 +1,6 @@
+{
+  "git": {
+    "sha1": "30a34c6821b57de0aaec83a901aca39f88f6778c"
+  },
+  "path_in_vcs": "crates/cargo-util-terminal"
+}
