@@ -1,3 +1,4 @@
+use anyhow::Context;
 use clap::ArgMatches;
 use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
@@ -113,6 +114,15 @@ impl LibType {
     }
 }
 
+/// Link to `target` in place of what is there by the name `link`.
+fn symlink(target: &str, link: &Path) -> anyhow::Result<()> {
+    if link.symlink_metadata().is_ok() {
+        paths::remove_file(link)?;
+    }
+    std::os::unix::fs::symlink(target, link)
+        .with_context(|| format!("failed to link `{}` to `{target}`", link.display()))
+}
+
 pub(crate) struct UnixLibNames {
     canonical: String,
     with_main_ver: String,
@@ -158,22 +168,14 @@ impl UnixLibNames {
         }
     }
 
-    fn links(&self, install_path_lib: &Path) {
+    fn links(&self, install_path_lib: &Path) -> anyhow::Result<()> {
         if self.with_main_ver != self.with_full_ver {
-            let mut ln_sf = std::process::Command::new("ln");
-            ln_sf.arg("-sf");
-            ln_sf
-                .arg(&self.with_full_ver)
-                .arg(install_path_lib.join(&self.with_main_ver));
-            let _ = ln_sf.status().unwrap();
+            symlink(
+                &self.with_full_ver,
+                &install_path_lib.join(&self.with_main_ver),
+            )?;
         }
-
-        let mut ln_sf = std::process::Command::new("ln");
-        ln_sf.arg("-sf");
-        ln_sf
-            .arg(&self.with_full_ver)
-            .arg(install_path_lib.join(&self.canonical));
-        let _ = ln_sf.status().unwrap();
+        symlink(&self.with_full_ver, &install_path_lib.join(&self.canonical))
     }
 
     pub(crate) fn install(
@@ -185,7 +187,7 @@ impl UnixLibNames {
     ) -> anyhow::Result<()> {
         if capi_config.library.versioning {
             copy(ws, shared_lib, install_path_lib.join(&self.with_full_ver))?;
-            self.links(install_path_lib);
+            self.links(install_path_lib)?;
         } else {
             copy(ws, shared_lib, install_path_lib.join(&self.canonical))?;
         }
